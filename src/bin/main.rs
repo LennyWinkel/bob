@@ -31,6 +31,13 @@ use esp_hal::{
 // fehlt, da auf die Standardbibliothek verzichtet wurde.
 use esp_println::println;
 
+// Der ESP32 startet über den ESP-IDF Second-Stage-Bootloader.
+// Dieser erwartet im Flash einen standardisierten Header, um
+// die Kompatibilität und Gültigkeit des Programms zu prüfen.
+// Das hier eingebundene Makro erzeugt während der Compile-Zeit
+// eine solche Struktur und platziert sie in der Binary.
+esp_bootloader_esp_idf::esp_app_desc!();
+
 /// Legt eine Frequenz von 50 Hz in Mikrosekunden als
 /// Standard-Taktung des Electronic Speed Controller (ESC)
 /// und des Lenkservos fest.

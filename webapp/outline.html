@@ -1,15 +1,62 @@
+<!-- Comments -->
+
+<!-- Some Code Blocks to remember the syntax !!!TEMPORARY!!!
+
+First: Style it via a table. Name and then add some shi idk
+    .name {add info: value;}
+Button: <button class="base additional_info"> text </button>
+    Link Button: <a href="LINK" class="base additional_info"> text </a>
+-->
+
 <html>
     <head>
-        <title> rararara </title>
+        <title> BOB - Das selbstfahrende Auto </title>
+        <style>
+            .gif {
+                width: 250;
+                height: 150;
+                border: #ddff61;
+            }
+
+            .button {
+                border: none;
+                color: white;
+                padding: 16px 32px;
+                text-align: center;
+                text-decoration: none;
+                display: inline-block;
+                font-size: 16px;
+                margin: 4px 2px;
+                transition-duration: 0.4s;
+                cursor: pointer;
+            }
+
+            .button1 {
+                background-color: white;
+                color: black;
+                border: 2px solid #04AA6D;
+            }
+
+            .button1:hover {
+                background-color: #04AA6D;
+                color: white;
+            }
+        </style>
     </head>
     <body>
 
-        <h1> Bob </h1>
+        <h1> <b>BOB</b> - Web-App des ESP-32 </h1>
 
-        <h2> Information </p>
-
+        <h2> Information </h2>
+            <p>  Willkommen zu unserer WebApp! </p>
+            <p> Unten sind die Buttons mit den Bewegungsrichtungen </p>
         <h2> Buttons </h2>
-
-        <img src="sources/higuruma-hiromi.gif" alt="Higuruma sighs" style="width: 100; height: 100;">
+            
+            <!-- 
+                Statt vom Speicher des ESP-32 den GIF zu kriegen, hollt man sich das Video vom Internet
+            -->
+        <button class="button button1"> Drücke bitte Any Key um fortzufahren </button>
+        <a href="https://store.steampowered.com/app/427520/Factorio/" class="button button1"> Cracktorio </a>
+        <video autoplay loop class="gif" src="https://media1.giphy.com/media/2rqEdFfkMzXmo/giphy.mp4?cid=790b76118e85130b6027e42ff5aca28cf62871c4e09f8306&rid=giphy.mp4&ct=g"> </video>
     </body>
 </html>

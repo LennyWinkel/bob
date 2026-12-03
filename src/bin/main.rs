@@ -13,19 +13,18 @@
 // Bindet den Panic-Handler von 'esp-backtrace' ein, da durch das
 // Verzichten auf die Standardbibliothek kein Standard-Handler
 // existiert.
-// use esp_backtrace as _;
+use esp_backtrace as _;
 
 // Importiert die benötigten Hardware-Abstraktionen
 use esp_hal::{
-    delay::Delay,
     gpio::DriveMode,
     ledc::{
-        channel::{self, ChannelHW, ChannelIFace},
+        channel::{self, ChannelIFace},
         timer::{self, TimerIFace},
         LSGlobalClkSource, Ledc, LowSpeed,
     },
     main,
-    time::Rate,
+    time::{Instant, Rate},
 };
 
 // Stellt 'println!' bereit, um Debug-Infos über die
@@ -87,8 +86,8 @@ fn main() -> ! {
     // Verbindet timer0 mit GPIO18/D18 für die Ansteuerung des ESC.
     // Beim Booten wird dieser mit 0% Leistung gestartet, um einen
     // unkontrollierten Anlauf des Motors zu verhindern.
-    let mut esc = ledc.channel(channel::Number::Channel0, peripherals.GPIO18);
-    esc.configure(channel::config::Config {
+    let mut esc_channel = ledc.channel(channel::Number::Channel0, peripherals.GPIO18);
+    esc_channel.configure(channel::config::Config {
         timer: &timer0,
         duty_pct: 0,
         drive_mode: DriveMode::PushPull,
@@ -107,7 +106,7 @@ fn main() -> ! {
     loop {
         let now = now_ms();
 
-        if let Some((label, permille, duration_ms)) = SEQUENCE.get(step_index) {
+        if let Some((_label, permille, duration_ms)) = SEQUENCE.get(step_index) {
             if now.saturating_sub(step_started_ms) >= *duration_ms {
                 step_index += 1;
                 step_started_ms = now;

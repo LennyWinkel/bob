@@ -33,7 +33,8 @@ use esp_hal::{
 // fehlt, da auf die Standardbibliothek verzichtet wurde.
 use esp_println::println;
 
-// TODO: Lokale Treiber einbinden
+// Bindet lokale Treiber ein
+use bob::drivers::esc::{Esc, EscState, Speed};
 
 // Der ESP32 startet über den ESP-IDF Second-Stage-Bootloader.
 // Dieser erwartet im Flash einen standardisierten Header, um

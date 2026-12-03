@@ -22,6 +22,8 @@ pub(crate) const BRAKE_HOLD_MS: u64 = 300;
 
 pub(crate) const NEUTRAL_HOLD_MS: u64 = 300;
 
+pub(crate) const BRAKE_NEUTRAL_TIMEOUT_MS: u64 = 1_500;
+
 pub(crate) const COMMAND_TIMEOUT_MS: u64 = 200;
 
 // Negatives Deadband verhindern

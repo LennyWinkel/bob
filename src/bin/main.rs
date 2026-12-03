@@ -1,3 +1,5 @@
+//! Einstiegspunkt der Firmware für die Steuerung des Fahrzeugs.
+
 // Verzichtet auf die Rust-Standardbibliothek, um eine deterministische
 // Echtzeit-Steuerung des Fahrzeugs zu gewährleisten und den direkten
 // Zugriff auf alle Hardware-Komponenten sicherzustellen.
@@ -11,7 +13,7 @@
 // Bindet den Panic-Handler von 'esp-backtrace' ein, da durch das
 // Verzichten auf die Standardbibliothek kein Standard-Handler
 // existiert.
-use esp_backtrace as _;
+// use esp_backtrace as _;
 
 // Importiert die benötigten Hardware-Abstraktionen
 use esp_hal::{
@@ -31,6 +33,8 @@ use esp_hal::{
 // fehlt, da auf die Standardbibliothek verzichtet wurde.
 use esp_println::println;
 
+// TODO: Lokale Treiber einbinden
+
 // Der ESP32 startet über den ESP-IDF Second-Stage-Bootloader.
 // Dieser erwartet im Flash einen standardisierten Header, um
 // die Kompatibilität und Gültigkeit des Programms zu prüfen.
@@ -38,67 +42,48 @@ use esp_println::println;
 // eine solche Struktur und platziert sie in der Binary.
 esp_bootloader_esp_idf::esp_app_desc!();
 
-/// Legt eine Frequenz von 50 Hz in Mikrosekunden als
-/// Standard-Taktung des Electronic Speed Controller (ESC)
-/// und des Lenkservos fest.
-const PERIOD_US: u32 = 20_000;
-
-/// Die Auflösung des Hardware-Timers wird auf 14 Bit
-/// festgelegt, um eine gleichmäßige Beschleunigung
-/// zu ermöglichen.
-const MAX_DUTY: u32 = 1 << 14;
-
-/// Rechnet die gewünschte Impulsbreite proportional
-/// in die Auflösung des PWM-Timers um, um diesen
-/// Zwischenschritt von der Fahrlogik zu abstrahieren.
-fn us_to_duty(us: u32) -> u32 {
-    MAX_DUTY * us / PERIOD_US
-}
-
-/// Statische Testsequenz, um die Funktionsweise
-/// des Prototypen ohne Sensor-Werte zu erproben.
-///
-/// Aufbau: debug-ausgabe, pulsbreite, timer
-const SEQUENCE: [(&str, u32, u32); 6] = [
-    ("init neutral", 1500, 3000),
-    ("vorwaerts", 1600, 3000),
-    ("bremse", 1300, 2000),
-    ("neutral", 1500, 1000),
-    ("rueckwaerts", 1300, 3000),
-    ("neutral", 1500, 0),
+// Temporäre Testsequenz zur Überprüfung der Funktionsfähigkeit
+const SEQUENCE: [(&str, i16, u64); 6] = [
+    ("init", 0, 3_000),
+    ("forward", 200, 3_000),
+    ("brake", -400, 1_000),
+    ("neutral", 0, 1_000),
+    ("backward", -400, 3_000),
+    ("neutral", 0, 1_000),
 ];
 
-// Markiert die Funktion als Einsteigspunkt, da der
+// Liefert die vergangene Zeit seit Systemstart in Millisekunden
+fn now_ms() -> u64 {
+    Instant::now().duration_since_epoch().as_millis()
+}
+
+// Markiert die Funktion als Einstiegspunkt, da der
 // Standard-Programmstart deaktiviert wurde.
 #[main]
 fn main() -> ! {
     // Initialisiert die Systemtakte/ESP32 und übernimmt den
     // exklusiven Hardware-Zugriff.
     let peripherals = esp_hal::init(esp_hal::Config::default());
-    
-    // TODO: Blockierenden Hardware-Delay durch non-blocking-Timer
-    // ersetzen, sobald Sensoren und weitere Systeme parallel hinzukommen.
-    let delay = Delay::new();
 
     // Aktiviert den Hardware-PWM-Controller LEDC und übernimmt ihn.
     let mut ledc = Ledc::new(peripherals.LEDC);
 
     // Legt den APB-Bus-Takt (zentraler 80-MHz-Arbeitstakt) als Referenz
-    // für die Timer fest, die  ihre PWM-Frequenz daraus ableiten.
+    // für die Timer fest, die ihre PWM-Frequenz daraus ableiten.
     ledc.set_global_slow_clock(LSGlobalClkSource::APBClk);
 
     // Konfiguriert einen LowSpeed-Timer als gemeinsamen 50-Hz-Taktgeber,
     // um Ressourcen zu schonen.
     let mut timer0 = ledc.timer::<LowSpeed>(timer::Number::Timer0);
     timer0
-            .configure(timer::config::Config {
-                duty: timer::config::Duty::Duty14Bit,
-                clock_source: timer::LSClockSource::APBClk,
-                frequency: Rate::from_hz(50),
-            })
-            .unwrap();
+        .configure(timer::config::Config {
+            duty: timer::config::Duty::Duty14Bit,
+            clock_source: timer::LSClockSource::APBClk,
+            frequency: Rate::from_hz(50),
+        })
+        .unwrap();
 
-    // Verbindet timer0 mit  GPIO18/D18 für die Ansteuerung des ESC.
+    // Verbindet timer0 mit GPIO18/D18 für die Ansteuerung des ESC.
     // Beim Booten wird dieser mit 0% Leistung gestartet, um einen
     // unkontrollierten Anlauf des Motors zu verhindern.
     let mut esc = ledc.channel(channel::Number::Channel0, peripherals.GPIO18);
@@ -109,21 +94,38 @@ fn main() -> ! {
     })
     .unwrap();
 
-    // Fährt die statische Testsequenz einmalig ab,
-    // um das Ansprechverhalten des ESC zu testen.
-    for (label, us, hold_ms) in SEQUENCE {
-        println!("{} us: {}", us, label);
-        esc.set_duty_hw(us_to_duty(us));
-        delay.delay_millis(hold_ms);
-    }
+    // ESC-Treiber initialisieren
+    let mut esc = Esc::new(esc_channel, now_ms());
 
-    // Da der Code bare-metal ausgeführt wird, gibt es auch
-    // kein zugrundeliegendes Betriebssystem, zu dem das Programm
-    // zurückkehren könnte. Hinter der main()-Funktion liegt
-    // Datenmüll, die CPU würde diese versuchen, auszuführen und
-    // dabei abstürzen. Um dies zu verhindern, wird der Prozessor
-    // in einem kontrollierten Wartezustand gehalten.
+    // Variablen für die Testsequenz
+    let mut step_index = 0;
+    let mut step_started_ms = now_ms();
+    let mut last_state: Option<EscState> = None;
+
+    // Hauptschleife
     loop {
-        delay.delay_millis(1000);
+        let now = now_ms();
+
+        if let Some((label, permille, duration_ms)) = SEQUENCE.get(step_index) {
+            if now.saturating_sub(step_started_ms) >= *duration_ms {
+                step_index += 1;
+                step_started_ms = now;
+                if let Some((next_label, next_permille, _)) = SEQUENCE.get(step_index) {
+                    println!("Wechsel: {} (Speed: {})", next_label, next_permille);
+                }
+            } else {
+                esc.set_speed(Speed::from_permille(*permille), now);
+            }
+        } else {
+            esc.set_speed(Speed::ZERO, now);
+        }
+
+        esc.update(now);
+
+        let current_state = esc.state();
+        if last_state != Some(current_state) {
+            println!("[{} ms] ESC-state: {:?}", now, current_state);
+            last_state = Some(current_state);
+        }
     }
 }
